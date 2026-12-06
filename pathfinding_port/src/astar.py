@@ -27,21 +27,17 @@ class AStarResult:
 
 def octile_heuristic(a: Vector3, b: Vector3) -> float:
     """
-    Octile distance heuristic for 8-way grid movement.
-    
-    For grid with 8-way connectivity (N, NE, E, SE, S, SW, W, NW):
-    h = D * (dx + dz) + (D2 - 2*D) * min(dx, dz)
-    where D = 1 (cardinal cost), D2 = sqrt(2) (diagonal cost)
-    
-    Simplified: h = max(dx, dz) + (sqrt(2) - 1) * min(dx, dz)
+    Heuristik octile untuk grid 8 arah, dalam satuan stud (bidang XZ).
+
+    h = max(dx, dz) + (sqrt(2) - 1) * min(dx, dz)
+
+    Admissible dan konsisten: biaya setiap sisi = jarak 3D + penalti (>= 0),
+    sehingga selalu >= jarak datar langkahnya. Jadi h tidak pernah melebihi
+    biaya jalur sebenarnya, dan A* menjamin jalur dengan biaya minimum.
     """
     dx = abs(a.x - b.x)
     dz = abs(a.z - b.z)
-    # Using grid_step as base unit
-    # For actual distance in studs:
-    D = 1.0
-    D2 = math.sqrt(2)
-    return D * (dx + dz) + (D2 - 2 * D) * min(dx, dz)
+    return max(dx, dz) + (math.sqrt(2) - 1) * min(dx, dz)
 
 
 def euclidean_heuristic(a: Vector3, b: Vector3) -> float:
@@ -215,7 +211,7 @@ def compare_algorithms(graph: GridGraph, start_idx: int, goal_idx: int):
         if d_result.path == a_result.path:
             print(f"  Paths identical: YES")
         else:
-            print(f"  Paths identical: NO")
+            print(f"  Paths identical: NO (wajar jika Cost difference = 0: ada lebih dari satu rute termurah)")
             print(f"    Dijkstra path: {d_result.path[:10]}...")
             print(f"    A* path:       {a_result.path[:10]}...")
     
@@ -227,7 +223,7 @@ if __name__ == "__main__":
     from graph import build_graph_from_roblox_data
     from geometry import Vector3
     
-    data_dir = Path(r"D:\unej\python_ai\pathfinding_port\data")
+    data_dir = Path(__file__).resolve().parent.parent / "data"
     graph = build_graph_from_roblox_data(data_dir)
     
     # Test: GoalRumah to GoalToko
