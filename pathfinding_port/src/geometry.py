@@ -58,9 +58,15 @@ class Vector3:
 
 @dataclass
 class CFrame:
-    """Roblox CFrame equivalent - position + rotation matrix."""
+    """Roblox CFrame equivalent - position + rotation matrix.
+    
+    Rotation matrix is stored in row-major order (Roblox GetComponents convention):
+    [r00, r01, r02, r10, r11, r12, r20, r21, r22]
+    where rows are Right, Up, Look vectors in world space.
+    """
     position: Vector3
-    # 3x3 rotation matrix as flat list [r00, r01, r02, r10, r11, r12, r20, r21, r22]
+    # 3x3 rotation matrix as flat list in row-major order
+    # [Right.x, Right.y, Right.z, Up.x, Up.y, Up.z, Look.x, Look.y, Look.z]
     rotation: List[float]
     
     @classmethod
@@ -68,20 +74,19 @@ class CFrame:
         return cls(Vector3.from_tuple(pos), rot)
     
     def point_to_world_space(self, local_point: Vector3) -> Vector3:
-        """Transform a local point to world space."""
-        # rotation matrix * local_point + position
+        """Transform a local point to world space using row-major matrix."""
         r = self.rotation
+        # row-major: x = Right.x*lx + Right.y*ly + Right.z*lz
         x = r[0] * local_point.x + r[1] * local_point.y + r[2] * local_point.z
         y = r[3] * local_point.x + r[4] * local_point.y + r[5] * local_point.z
         z = r[6] * local_point.x + r[7] * local_point.y + r[8] * local_point.z
         return Vector3(x, y, z) + self.position
     
     def point_to_object_space(self, world_point: Vector3) -> Vector3:
-        """Transform a world point to local space."""
-        # inverse rotation * (world_point - position)
-        # For orthonormal rotation matrix, inverse = transpose
+        """Transform a world point to local space (inverse = transpose for orthonormal)."""
         r = self.rotation
         local = world_point - self.position
+        # Transpose: multiply by columns
         x = r[0] * local.x + r[3] * local.y + r[6] * local.z
         y = r[1] * local.x + r[4] * local.y + r[7] * local.z
         z = r[2] * local.x + r[5] * local.y + r[8] * local.z

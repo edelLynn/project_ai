@@ -82,7 +82,61 @@ def test_cframe():
     #                          z' = -1*x + 0*y + 0*z = -1
     assert abs(world.x - 0) < 0.001 and abs(world.z + 1) < 0.001, f"90deg rot failed: {world.to_tuple()}"
     
+    # 45 degree Y rotation
+    rot45 = [0.7071068, 0, 0.7071068, 0, 1, 0, -0.7071068, 0, 0.7071068]
+    cframe45 = CFrame(Vector3(0, 0, 0), rot45)
+    
+    local = Vector3(1, 0, 0)  # Right vector
+    world = cframe45.point_to_world_space(local)
+    # 45° Y: right becomes (cos45, 0, -sin45) ≈ (0.707, 0, -0.707)
+    assert abs(world.x - 0.7071068) < 0.001 and abs(world.z + 0.7071068) < 0.001, f"45deg rot failed: {world.to_tuple()}"
+    
+    # Getters expose the matrix columns: Roblox Right, Up, and Look bases.
+    right = cframe45.get_right_vector()
+    up = cframe45.get_up_vector()
+    look = cframe45.get_look_vector()
+    assert abs(right.x - 0.7071068) < 0.001 and abs(right.z + 0.7071068) < 0.001, f"Right vector failed: {right.to_tuple()}"
+    assert abs(up.y - 1.0) < 0.001, f"Up vector failed: {up.to_tuple()}"
+    assert abs(look.x - 0.7071068) < 0.001 and abs(look.z - 0.7071068) < 0.001, f"Look vector failed: {look.to_tuple()}"
+    assert cframe90.vector_to_world_space(Vector3(1, 0, 0)).to_tuple() == (0, 0, -1)
+    assert cframe90.point_to_object_space(Vector3(0, 0, -1)).to_tuple() == (1, 0, 0)
+    
     print("  CFrame tests PASSED")
+
+
+def test_rotated_part_bounding_box():
+    """Test bounding box of rotated part matches Roblox behavior."""
+    print("Testing rotated part bounding box...")
+    
+    # 45° Y rotation, size 16x1x168.8 (like Jalan1)
+    rot45 = [0.7071068, 0, 0.7071068, 0, 1, 0, -0.7071068, 0, 0.7071068]
+    cframe = CFrame(Vector3(-66.075, 0.5, -236.278), rot45)
+    part = Part("Jalan1", cframe, Vector3(16, 1, 168.824))
+    
+    min_v, max_v = part.get_bounding_box()
+    
+    # Projected extents from rotation matrix columns × half-size (Roblox AABB)
+    # extent_x = |r[0]|*hx + |r[1]|*hy + |r[2]|*hz
+    # extent_y = |r[3]|*hx + |r[4]|*hy + |r[5]|*hz
+    # extent_z = |r[6]|*hx + |r[7]|*hy + |r[8]|*hz
+    hx, hy, hz = 8.0, 0.5, 84.412
+    r = rot45
+    extent_x = abs(r[0])*hx + abs(r[1])*hy + abs(r[2])*hz
+    extent_y = abs(r[3])*hx + abs(r[4])*hy + abs(r[5])*hz
+    extent_z = abs(r[6])*hx + abs(r[7])*hy + abs(r[8])*hz
+    
+    assert abs(min_v.x - (-66.075 - extent_x)) < 0.01, f"X min failed: {min_v.x} vs {-66.075 - extent_x}"
+    assert abs(max_v.x - (-66.075 + extent_x)) < 0.01, f"X max failed: {max_v.x} vs {-66.075 + extent_x}"
+    assert abs(min_v.y - (0.5 - extent_y)) < 0.01, f"Y min failed: {min_v.y} vs {0.5 - extent_y}"
+    assert abs(max_v.y - (0.5 + extent_y)) < 0.01, f"Y max failed: {max_v.y} vs {0.5 + extent_y}"
+    assert abs(min_v.z - (-236.278 - extent_z)) < 0.01, f"Z min failed: {min_v.z} vs {-236.278 - extent_z}"
+    assert abs(max_v.z - (-236.278 + extent_z)) < 0.01, f"Z max failed: {max_v.z} vs {-236.278 + extent_z}"
+    
+    # contains_point should work with rotated part
+    assert part.contains_point(Vector3(-66.075, 0.5, -236.278)) == True
+    assert part.contains_point(Vector3(-66.075 + 100, 0.5, -236.278)) == False  # outside
+    
+    print("  Rotated part bounding box tests PASSED")
 
 
 def test_part_bounding_box():
@@ -117,13 +171,12 @@ def test_obstacle_classification():
     kayu_part = geometry["kayu"][0]
     assert "kayu" in kayu_part.name.lower()
     
-    # Test penalty weights
+    # Test extra edge penalties applied by Luau scanEdge.
     assert PENALTY_WEIGHTS[ObstacleType.KAYU] == 20
     assert PENALTY_WEIGHTS[ObstacleType.ZONA_MERAH] == 30
     assert PENALTY_WEIGHTS[ObstacleType.TEMBOK] == float('inf')
     assert PENALTY_WEIGHTS[ObstacleType.TEMBOK_TEBAL] == float('inf')
-    assert PENALTY_WEIGHTS[ObstacleType.JALAN] == 1
-    assert PENALTY_WEIGHTS[ObstacleType.LAPANGAN] == 10
+    # Jalan and Lapangan do not add an extra edge penalty.
     
     # Test road classification
     for road in geometry["roads"]:
@@ -193,18 +246,20 @@ def test_graph_building():
     assert graph.bounds_max is not None
     assert graph.grid_step == GRID_STEP
     
-    # Check nodes have connections
-    connected_nodes = sum(1 for n in graph.nodes if len(n.connections) > 0)
+    # Check graph has walkable nodes, connections, and positive finite edge costs
+    walkable_nodes = sum(1 for node in graph.nodes if node.is_walkable)
+    connected_nodes = sum(1 for node in graph.nodes if node.connections)
+    assert walkable_nodes > 0, "Should have walkable nodes"
     assert connected_nodes > 0, "Should have connected nodes"
-    
-    # Check penalties are applied
+
     for node in graph.nodes:
-        assert node.obstacle_penalty >= 1.0, f"Penalty should be >= 1: {node.obstacle_penalty}"
+        for neighbor_idx, cost in node.connections.items():
+            assert cost > 0 and cost != float('inf'), f"Edge cost must be positive finite: {cost}"
         if node.road_part:
             assert node.road_part.name in ["Jalan1", "Jalan2", "Jalan3", "Jalan4", "Jalan5", 
                                             "Jalan6", "Jalan7", "Jalan8", "Jalan9",
                                             "GoalToko", "GoalTaman", "GoalRumahSakit", "GoalRumah", "GoalGedung"]
-    
+
     print(f"  Graph: {len(graph.nodes)} nodes, {sum(len(n.connections) for n in graph.nodes)} edges")
     print("  Graph building tests PASSED")
 
