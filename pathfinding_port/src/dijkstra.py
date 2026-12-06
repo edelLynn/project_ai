@@ -1,6 +1,10 @@
 """
-Dijkstra algorithm implementation for Roblox pathfinding port.
-Direct port of the dijkstra() function from dijkstra_script.txt.
+Dijkstra untuk port pathfinding Roblox.
+
+- dijkstra_luau(): port langsung dijkstra() di dijkstra_script.txt
+  (memilih minimum dari daftar unvisited, O(V^2)).
+- dijkstra(): versi optimasi dengan heapq (binary heap). Hasil biaya
+  sama, tetapi BUKAN implementasi identik dengan Luau.
 """
 
 import math
@@ -26,7 +30,7 @@ def dijkstra(graph: GridGraph, start_idx: int, goal_idx: int) -> DijkstraResult:
     """
     Dijkstra's algorithm implementation.
     
-    Direct port from dijkstra_script.txt:
+     Versi optimasi (bukan port identik dari Luau):
     - Uses priority queue (min-heap) for open set
     - Distance dictionary for shortest known distances
     - Previous dictionary for path reconstruction
@@ -127,6 +131,61 @@ def dijkstra(graph: GridGraph, start_idx: int, goal_idx: int) -> DijkstraResult:
             success=False
         )
 
+def dijkstra_luau(graph: GridGraph, start_idx: int, goal_idx: int) -> DijkstraResult:
+    """
+    Port langsung dijkstra() dari dijkstra_script.txt.
+
+    Sama seperti Luau: node berikutnya dipilih dengan menelusuri seluruh
+    daftar unvisited (O(V^2)), tanpa priority queue.
+    """
+    n = len(graph.nodes)
+    if not (0 <= start_idx < n and 0 <= goal_idx < n):
+        return DijkstraResult([], float('inf'), 0, {}, {}, False)
+
+    distances = [math.inf] * n
+    previous: List[Optional[int]] = [None] * n
+    visited = [False] * n
+    unvisited = list(range(n))
+    distances[start_idx] = 0.0
+    nodes_explored = 0
+
+    while unvisited:
+        # Luau: cari indeks dengan jarak terkecil di tabel unvisited
+        best_k = 0
+        for k, i in enumerate(unvisited):
+            if distances[i] < distances[unvisited[best_k]]:
+                best_k = k
+
+        current = unvisited.pop(best_k)
+        if distances[current] == math.inf:
+            break                      # Luau: return nil (sisa node tak terjangkau)
+
+        nodes_explored += 1
+        if current == goal_idx:
+            break
+
+        visited[current] = True
+        for neighbor, edge_cost in graph.nodes[current].connections.items():
+            if not visited[neighbor]:
+                new_dist = distances[current] + edge_cost
+                if new_dist < distances[neighbor]:
+                    distances[neighbor] = new_dist
+                    previous[neighbor] = current
+
+    dist_dict = {i: d for i, d in enumerate(distances) if d != math.inf}
+    prev_dict = {i: p for i, p in enumerate(previous) if p is not None}
+
+    if distances[goal_idx] == math.inf:
+        return DijkstraResult([], float('inf'), nodes_explored, dist_dict, prev_dict, False)
+
+    path = []
+    current = goal_idx
+    while current is not None:
+        path.append(current)
+        current = previous[current]
+    path.reverse()
+
+    return DijkstraResult(path, distances[goal_idx], nodes_explored, dist_dict, prev_dict, True)
 
 def reconstruct_path(previous: Dict[int, Optional[int]], start_idx: int, goal_idx: int) -> List[int]:
     """Reconstruct path from previous dictionary."""
@@ -173,6 +232,7 @@ def calculate_path_length(graph: GridGraph, path: List[int]) -> float:
 if __name__ == "__main__":
     from pathlib import Path
     from graph import build_graph_from_roblox_data
+    from geometry import Vector3
     
     data_dir = Path(r"D:\unej\python_ai\pathfinding_port\data")
     graph = build_graph_from_roblox_data(data_dir)
@@ -181,7 +241,6 @@ if __name__ == "__main__":
     start_pos = Vector3(-14.3, 1.0, -184.5)  # GoalRumah
     goal_pos = Vector3(-76.4, 0.06, -429.97)  # GoalToko
     
-    from geometry import Vector3
     
     start_idx = graph.get_nearest_node(start_pos)
     goal_idx = graph.get_nearest_node(goal_pos)
