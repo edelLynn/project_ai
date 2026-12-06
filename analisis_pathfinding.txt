@@ -1,0 +1,29 @@
+================================================================================
+PEMERIKSAAN DAN ANALISIS PATHFINDING NPC ROBLOX
+Place: Proyek KB (placeId: 101069822813752)
+Studio ID: 94c6082c-5d3a-450b-95bf-d58c469fc133
+================================================================================
+
+1. IDENTIFIKASI SCRIPT TERKAIT
+--------------------------------------------------------------------------------
+a. Workspace.humanoid.Script
+   - Tipe: Server Script
+   - Metode: Roblox PathfindingService (A* Engine C++) + PathfindingModifier Dinamis
+   - Objek Rintangan: Kayu (cost=6), ZonaMerah (cost=25), Tembok (cost=huge), TembokTebal (cost=huge)
+   - Fitur Spesifik: Raycasting & penghancuran obstacle "Kayu" interaktif saat jalan, damage ZonaMerah berkala.
+
+b. Workspace.djakstra.Script
+   - Tipe: Server Script
+   - Metode: Custom Dijkstra Algorithm murni di Luau
+   - Struktur Data: Grid sampling 2D (GRID_STEP = 8 stud) & Graph Adjacency List
+   - Deteksi Rintangan: Scan edge dengan workspace:GetPartBoundsInBox() untuk penambahan bobot (Kayu extra +20, ZonaMerah extra +30, Tembok blocked).
+
+c. Workspace.PathfindingService.Script
+   - Tipe: Server Script
+   - Metode: PathfindingService standar dasar tanpa modifier kustom.
+
+2. HUBUNGAN ANTAAR-SCRIPT DAN ALUR KERJA
+--------------------------------------------------------------------------------
+- humanoid.Script: NPC utama yang menggunakan A* bawaan engine Roblox dengan bobot kustom via PathfindingModifier. Mendeteksi & menghancurkan kayu secara langsung di jalur.
+- djakstra.Script: NPC alternatif yang berjalan berdasarkan penelusuran graf grid 2D manual dengan algoritma Dijkstra.
+- PathfindingService.Script: Script baseline sederhana untuk pergerakan dasar NPC ke GoalToko.

@@ -1,0 +1,48 @@
+local PathfindingService = game:GetService("PathfindingService")
+local Workspace = game:GetService("Workspace")
+
+local npc = script.Parent:IsA("Model") and script.Parent or Workspace:FindFirstChild("PathfindingService")
+local humanoid = npc:WaitForChild("Humanoid")
+local root = npc:WaitForChild("HumanoidRootPart")
+
+local target = Workspace:FindFirstChild("GoalToko", true)
+if not target then
+	warn("GoalToko tidak ditemukan!")
+	return
+end
+
+local path = PathfindingService:CreatePath()
+
+local function jalanKeTarget()
+	local posisiTujuan = target:IsA("Model") and target:GetPivot().Position or target.Position
+
+	local sukses, err = pcall(function()
+		path:ComputeAsync(root.Position, posisiTujuan)
+	end)
+
+	if not sukses or path.Status ~= Enum.PathStatus.Success then
+		warn("Gagal menghitung rute:", err or path.Status)
+		return
+	end
+
+	local waypoints = path:GetWaypoints()
+
+	for i = 2, #waypoints do
+		local wp = waypoints[i]
+
+		if wp.Action == Enum.PathWaypointAction.Jump then
+			humanoid.Jump = true
+		end
+
+		humanoid:MoveTo(wp.Position)
+		humanoid.MoveToFinished:Wait()
+	end
+end
+
+while humanoid.Health > 0 do
+	local posisiTujuan = target:IsA("Model") and target:GetPivot().Position or target.Position
+	if (root.Position - posisiTujuan).Magnitude > 5 then
+		jalanKeTarget()
+	end
+	task.wait(0.5)
+end

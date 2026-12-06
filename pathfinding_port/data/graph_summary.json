@@ -1,0 +1,24 @@
+{
+  "grid_step": 8.0,
+  "total_nodes": 311,
+  "walkable_nodes": 311,
+  "total_edges": 1626,
+  "bounds_min": [
+    -133.71793962549964,
+    -0.44999999925494194,
+    -440.0528495335275
+  ],
+  "bounds_max": [
+    134.8117656049062,
+    2.0000009536743164,
+    -170.9323606183534
+  ],
+  "penalty_weights": {
+    "Kayu": 20,
+    "ZonaMerah": 30,
+    "Tembok": Infinity,
+    "TembokTebal": Infinity,
+    "Jalan": 1,
+    "Lapangan": 10
+  }
+}

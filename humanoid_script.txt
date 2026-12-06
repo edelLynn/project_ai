@@ -1,0 +1,253 @@
+local PathfindingService = game:GetService("PathfindingService")
+local Workspace = game:GetService("Workspace")
+
+local npc = script.Parent:IsA("Model") and script.Parent or Workspace:FindFirstChild("humanoid")
+local humanoid = npc:WaitForChild("Humanoid")
+local root = npc:WaitForChild("HumanoidRootPart")
+local rintangan = Workspace:WaitForChild("Rintangan")
+
+humanoid.AutoJumpEnabled = false 
+root:SetNetworkOwner(nil)        
+
+if humanoid.WalkSpeed <= 0 then
+	humanoid.WalkSpeed = 16 
+end
+
+local DAMAGE_ZONA_MERAH = 10    
+local WAKTU_HANCUR_KAYU = 1.5
+local INTERVAL_HITUNG_ULANG = 3  
+local JARAK_DETEKSI_KAYU = 4     
+local RADIUS_KAYU_DEKAT = 5     
+local WALKSPEED_ASLI = humanoid.WalkSpeed 
+
+local COST = {
+	Jalan       = 0.5,        
+	Lapangan    = 30,         
+	Kayu        = 6,          
+	ZonaMerah   = 25,         
+	Tembok      = math.huge,  
+	TembokTebal = math.huge, 
+}
+
+local targetSekarang = Workspace:FindFirstChild("GoalTaman")
+if not targetSekarang then
+	local peta = Workspace:FindFirstChild("PetaSegilima")
+	if peta then
+		local jalan = peta:FindFirstChild("Jalan")
+		if jalan then
+			targetSekarang = jalan:FindFirstChild("GoalToko")
+		end
+	end
+end
+if not targetSekarang then
+	warn("GoalToko tidak ditemukan! NPC tidak akan berjalan.")
+	return
+end
+
+local function posisiTarget()
+	local t = targetSekarang
+	if typeof(t) == "Vector3" then
+		return t
+	elseif typeof(t) == "Instance" then
+		if t:IsA("BasePart") then
+			return t.Position
+		elseif t:IsA("Model") then
+			return t:GetPivot().Position
+		elseif t:IsA("Player") and t.Character then
+			local hrp = t.Character:FindFirstChild("HumanoidRootPart")
+			return hrp and hrp.Position
+		end
+	end
+	return nil
+end
+
+local function setTarget(t)
+	targetSekarang = t
+end
+
+local function pasangModifier(folder, label, passThrough)
+	for _, part in ipairs(folder:GetChildren()) do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			local mod = part:FindFirstChildOfClass("PathfindingModifier")
+				or Instance.new("PathfindingModifier")
+			mod.Label = label
+			mod.PassThrough = passThrough
+			mod.Parent = part
+		end
+	end
+end
+
+pasangModifier(rintangan:WaitForChild("Kayu"),        "Kayu",        true)
+pasangModifier(rintangan:WaitForChild("ZonaMerah"),   "ZonaMerah",   true)
+pasangModifier(rintangan:WaitForChild("Tembok"),      "Tembok",      false)
+pasangModifier(rintangan:WaitForChild("TembokTebal"), "TembokTebal", false)
+
+local function pasangLabel(part, label)
+	if not part:IsA("BasePart") then return end
+	local mod = part:FindFirstChildOfClass("PathfindingModifier")
+		or Instance.new("PathfindingModifier")
+	mod.Label = label
+	mod.Parent = part
+end
+
+local folderPeta = Workspace:FindFirstChild("PetaSegilima")
+if folderPeta then
+	local folderJalan = folderPeta:FindFirstChild("Jalan")
+	if folderJalan then
+		for _, part in ipairs(folderJalan:GetDescendants()) do
+			pasangLabel(part, "Jalan")
+		end
+	end
+
+	for _, anak in ipairs(folderPeta:GetChildren()) do
+		if anak:IsA("BasePart") then
+			pasangLabel(anak, "Lapangan")
+		end
+	end
+end
+
+local baseplate = Workspace:FindFirstChild("Baseplate")
+if baseplate then
+	pasangLabel(baseplate, "Lapangan")
+end
+
+for _, zona in ipairs(rintangan.ZonaMerah:GetChildren()) do
+	if zona:IsA("BasePart") then
+		zona.Color = Color3.fromRGB(255, 0, 0)
+		zona.Transparency = 0.4
+		zona.CanCollide = false
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		local sudahKena = {} 
+
+		for _, zona in ipairs(rintangan.ZonaMerah:GetChildren()) do
+			if zona:IsA("BasePart") then
+				for _, bagian in ipairs(Workspace:GetPartsInPart(zona)) do
+					local hum = bagian.Parent and bagian.Parent:FindFirstChildOfClass("Humanoid")
+					if hum and hum.Health > 0 and not sudahKena[hum] then
+						sudahKena[hum] = true
+						hum:TakeDamage(DAMAGE_ZONA_MERAH)
+					end
+				end
+			end
+		end
+	end
+end)
+
+local path = PathfindingService:CreatePath({
+	AgentRadius = 2,
+	AgentHeight = 5,
+	AgentCanJump = true,
+	AgentCanClimb = false,
+	WaypointSpacing = 4,
+	Costs = COST,
+})
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.FilterDescendantsInstances = { npc }
+
+local function adaKayuDekat(posisi)
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { rintangan.Kayu }
+	local hasil = Workspace:GetPartBoundsInRadius(posisi, RADIUS_KAYU_DEKAT, params)
+	return #hasil > 0
+end
+
+local sedangMenghancurkan = false
+
+local function cekDanHancurkanKayu(arah)
+	if sedangMenghancurkan or arah.Magnitude < 0.1 then
+		return false
+	end
+
+	local hasil = Workspace:Raycast(root.Position, arah.Unit * JARAK_DETEKSI_KAYU, rayParams)
+	if hasil and hasil.Instance:IsDescendantOf(rintangan.Kayu) then
+		sedangMenghancurkan = true
+		local kayu = hasil.Instance
+
+		humanoid.WalkSpeed = 0 
+		humanoid.Jump = false
+		task.wait(WAKTU_HANCUR_KAYU)
+
+		if kayu and kayu.Parent then
+			kayu:Destroy()
+		end
+
+		humanoid.WalkSpeed = WALKSPEED_ASLI
+		sedangMenghancurkan = false
+		return true
+	end
+	return false
+end
+
+local function jalanKeTarget()
+	local tujuan = posisiTarget()
+	if not tujuan then
+		return false
+	end
+
+	local sukses, err = pcall(function()
+		path:ComputeAsync(root.Position, tujuan)
+	end)
+
+	if not sukses or path.Status ~= Enum.PathStatus.Success then
+		warn("Path not found:", err or path.Status)
+		return false
+	end
+
+	local waypoints = path:GetWaypoints()
+	local waktuHitung = os.clock()
+
+	for i, wp in ipairs(waypoints) do
+		if i == 1 then continue end
+
+		if wp.Action == Enum.PathWaypointAction.Jump and not adaKayuDekat(wp.Position) then
+			humanoid.Jump = true
+		end
+
+		humanoid:MoveTo(wp.Position)
+
+		local selesai = false
+		local koneksi = humanoid.MoveToFinished:Connect(function()
+			selesai = true
+		end)
+
+		local mulai = os.clock()
+		while not selesai do
+			task.wait(0.1)
+
+			if cekDanHancurkanKayu(wp.Position - root.Position) then
+				mulai = os.clock() 
+				humanoid:MoveTo(wp.Position)
+			end
+
+			if os.clock() - mulai > 3 then
+				koneksi:Disconnect()
+				return false
+			end
+
+			if os.clock() - waktuHitung > INTERVAL_HITUNG_ULANG then
+				koneksi:Disconnect()
+				return false
+			end
+		end
+		koneksi:Disconnect()
+	end
+
+	return true
+end
+
+while humanoid.Health > 0 do
+	local tujuan = posisiTarget()
+	if tujuan and (root.Position - tujuan).Magnitude > 5 then
+		jalanKeTarget()
+	end
+	task.wait(0.2)
+end
