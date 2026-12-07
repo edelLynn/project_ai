@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from astar import astar  # noqa: E402
 from dijkstra import calculate_path_length, dijkstra, dijkstra_luau  # noqa: E402
 from graph import build_graph_from_roblox_data  # noqa: E402
+from pembanding import bfs, greedy_best_first  # noqa: E402S
 
 SEED = 7
 JUMLAH_PASANGAN = 30
@@ -30,9 +31,10 @@ ULANG = 3  # tiap pencarian diulang, waktu minimum yang dicatat
 ALGORITMA = [
     ("Dijkstra Luau (port, O(V^2))", dijkstra_luau),
     ("Dijkstra (heapq)", dijkstra),
-    ("A* (octile)", astar),
+    ("A* (octile)", astar), 
+    ("BFS", bfs),
+    ("Greedy Best-First", greedy_best_first),
 ]
-
 
 def load_graph():
     with contextlib.redirect_stdout(io.StringIO()):
